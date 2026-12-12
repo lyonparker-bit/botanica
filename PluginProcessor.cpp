@@ -7,20 +7,18 @@ namespace
     struct Preset
     {
         const char* name;
-        int   root, scale;
-        float color, shift;
-        int   snap;
-        float gmix, gdens, gsize, gscat, gpitch, gglitch, sat, crush, rain, mix;
+        int root, scale, snap;
+        float ember, shimmer, wander, mist, cascade, haze, mix, dust, gmix, gdens, gsize, gscat, gpitch, gglitch;
     };
 
     const Preset presets[] =
     {
-        //  name              root scale color  shift snap gmix   gdens  gsize  gscat  gpitch gglch sat    crush  rain   mix
-        { "Init Sprout",       0, 0,   0.40f,  0.f, 0,  0.30f, 0.40f, 0.45f, 0.40f, 0.20f, 0.10f, 0.10f, 0.00f, 0.10f, 0.60f },
-        { "Greenhouse",        0, 0,   0.70f,  0.f, 0,  0.50f, 0.60f, 0.50f, 0.50f, 0.35f, 0.15f, 0.25f, 0.00f, 0.30f, 0.75f },
-        { "Monsoon",           9, 1,   0.50f, -5.f, 1,  0.60f, 0.80f, 0.30f, 0.70f, 0.40f, 0.30f, 0.30f, 0.10f, 0.85f, 0.80f },
-        { "Glitch Garden",     2, 2,   0.90f,  7.f, 1,  0.80f, 0.90f, 0.15f, 0.90f, 0.70f, 0.90f, 0.50f, 0.45f, 0.15f, 0.85f },
-        { "Pixel Meadow",      7, 6,   0.80f, 12.f, 1,  0.50f, 0.50f, 0.25f, 0.40f, 0.50f, 0.50f, 0.20f, 0.80f, 0.00f, 0.70f },
+        //  name              root sc sn  ember shimr  wand  mist  casc  haze  mix   dust  gmix  gdens gsize gscat gpitch gglch
+        { "First Light",       0, 0, 0,   0.30f, 0.35f, 0.f, 0.20f, 0.20f, 0.20f, 0.55f, 0.00f, 0.30f, 0.40f, 0.45f, 0.40f, 0.20f, 0.10f },
+        { "Rain On Glass",     0, 0, 0,   0.35f, 0.50f, 0.f, 0.75f, 0.35f, 0.40f, 0.70f, 0.05f, 0.45f, 0.60f, 0.50f, 0.50f, 0.30f, 0.15f },
+        { "Moonlit Static",    9, 1, 1,   0.20f, 0.80f, 7.f, 0.55f, 0.60f, 0.55f, 0.80f, 0.45f, 0.60f, 0.80f, 0.30f, 0.70f, 0.50f, 0.40f },
+        { "Candlewax",         2, 2, 0,   0.85f, 0.30f,-5.f, 0.25f, 0.25f, 0.15f, 0.60f, 0.20f, 0.40f, 0.50f, 0.60f, 0.30f, 0.20f, 0.20f },
+        { "Far Away Hall",     7, 6, 0,   0.30f, 0.60f, 0.f, 0.80f, 0.50f, 0.90f, 0.85f, 0.10f, 0.35f, 0.30f, 0.70f, 0.40f, 0.25f, 0.10f },
     };
     constexpr int numPresets = (int) (sizeof (presets) / sizeof (presets[0]));
 }
@@ -52,28 +50,34 @@ juce::AudioProcessorValueTreeState::ParameterLayout BotanicaAudioProcessor::crea
     using namespace juce;
     std::vector<std::unique_ptr<RangedAudioParameter>> p;
 
-    auto addF = [&p] (const char* id, const char* name, float lo, float hi, float def)
+    auto pct = [] (float v, int) { return String (roundToInt (v * 100.0f)) + "%"; };
+
+    auto addF = [&p] (const char* id, const char* name, float lo, float hi, float def,
+                      std::function<String (float, int)> fmt)
     {
         p.push_back (std::make_unique<AudioParameterFloat> (ParameterID { id, 1 }, name,
-                                                            NormalisableRange<float> (lo, hi), def));
+                        NormalisableRange<float> (lo, hi), def,
+                        AudioParameterFloatAttributes().withStringFromValueFunction (fmt)));
     };
 
     p.push_back (std::make_unique<AudioParameterChoice> (ParameterID { "root", 1 }, "Key", rootNames(), 0));
     p.push_back (std::make_unique<AudioParameterChoice> (ParameterID { "scale", 1 }, "Scale", scaleNames(), 0));
-    p.push_back (std::make_unique<AudioParameterBool>   (ParameterID { "snap", 1 }, "Snap Shift To Key", false));
+    p.push_back (std::make_unique<AudioParameterBool>   (ParameterID { "snap", 1 }, "Snap Wander To Key", false));
 
-    addF ("color",   "Color",        0.f, 1.f,  0.4f);
-    addF ("shift",   "Shift",      -12.f, 12.f, 0.f);
-    addF ("sat",     "Saturate",     0.f, 1.f,  0.1f);
-    addF ("crush",   "Crush",        0.f, 1.f,  0.f);
-    addF ("rain",    "Rain (Wet)",   0.f, 1.f,  0.1f);
-    addF ("mix",     "Mix",          0.f, 1.f,  0.6f);
-    addF ("gmix",    "Grain Mix",    0.f, 1.f,  0.3f);
-    addF ("gdens",   "Density",      0.f, 1.f,  0.4f);
-    addF ("gsize",   "Size",         0.f, 1.f,  0.45f);
-    addF ("gscat",   "Scatter",      0.f, 1.f,  0.4f);
-    addF ("gpitch",  "Pitch Spread", 0.f, 1.f,  0.2f);
-    addF ("gglitch", "Glitch",       0.f, 1.f,  0.1f);
+    addF ("ember",   "Ember",    0.f, 1.f, 0.3f, pct);
+    addF ("shimmer", "Shimmer",  0.f, 1.f, 0.35f, pct);
+    addF ("wander",  "Wander", -12.f, 12.f, 0.f, [] (float v, int) { return String (v >= 0.0f ? "+" : "") + String (v, 1) + " st"; });
+    addF ("mist",    "Mist",     0.f, 1.f, 0.2f, pct);
+    addF ("cascade", "Cascade",  0.f, 1.f, 0.2f, pct);
+    addF ("haze",    "Haze",     0.f, 1.f, 0.2f, pct);
+    addF ("mix",     "Moon",     0.f, 1.f, 0.55f, pct);
+    addF ("dust",    "Dust",     0.f, 1.f, 0.f,  [] (float v, int) { return String (roundToInt (16.0f - v * 11.0f)) + " bit"; });
+    addF ("gmix",    "Seeds",    0.f, 1.f, 0.3f, pct);
+    addF ("gdens",   "Swarm",    0.f, 1.f, 0.4f, [] (float v, int) { return String (roundToInt (2.0f + v * v * 70.0f)) + " /s"; });
+    addF ("gsize",   "Dew",      0.f, 1.f, 0.45f, [] (float v, int) { return String (roundToInt (20.0f * std::pow (20.0f, v))) + " ms"; });
+    addF ("gscat",   "Gust",     0.f, 1.f, 0.4f, pct);
+    addF ("gpitch",  "Lilt",     0.f, 1.f, 0.2f, [] (float v, int) { return "+/- " + String (roundToInt (v * 12.0f)) + " st"; });
+    addF ("gglitch", "Flicker",  0.f, 1.f, 0.1f, pct);
 
     return { p.begin(), p.end() };
 }
@@ -91,23 +95,10 @@ void BotanicaAudioProcessor::prepareToPlay (double sampleRate, int samplesPerBlo
 {
     sr = sampleRate;
 
-    for (int i = 0; i < fftSize; ++i)
-        window[(size_t) i] = 0.5f - 0.5f * std::cos (juce::MathConstants<float>::twoPi * (float) i / (float) fftSize);
-
-    // Measure what a forward+inverse round trip does to level, so the output is correct on any JUCE FFT backend
-    fftData.fill (0.0f);
-    fftData[0] = 1.0f;
-    fft.performRealOnlyForwardTransform (fftData.data());
-    fft.performRealOnlyInverseTransform (fftData.data());
-    ifftScale = fftData[0] > 1.0e-6f ? 1.0f / fftData[0] : 1.0f;
-
-    for (auto& s : spec)
-    {
-        s.inRing.fill (0.0f);  s.outAccum.fill (0.0f);
-        s.lastPhase.fill (0.0f);  s.sumPhase.fill (0.0f);
-    }
-    inPos = outPos = dryPos = hopCounter = 0;
+    for (auto& e : specMain) e.prepare (sampleRate);
+    for (auto& e : specShim) { e.prepare (sampleRate); e.setCompensate (false); }   // keep the shimmer loop stable
     for (auto& d : dryRing) d.assign ((size_t) fftSize, 0.0f);
+    dryPos = 0;
 
     grainLen = (int) (sampleRate * 4.0);
     for (auto& b : grainBuf) b.assign ((size_t) grainLen, 0.0f);
@@ -117,11 +108,24 @@ void BotanicaAudioProcessor::prepareToPlay (double sampleRate, int samplesPerBlo
     lastStart = -1.0;
 
     crushHold[0] = crushHold[1] = crushCtr[0] = crushCtr[1] = 0.0f;
+
+    dlyLen = (int) (sampleRate * 2.0) + 8;
+    for (auto& d : dlyBuf) d.assign ((size_t) dlyLen, 0.0f);
+    dlyWrite = 0;
+    dlyLP[0] = dlyLP[1] = 0.0f;
+    hazeLP1[0] = hazeLP1[1] = hazeLP2[0] = hazeLP2[1] = 0.0f;
+
+    shimLen = 32768;
+    for (auto& d : shimRing) d.assign ((size_t) shimLen, 0.0f);
+    shimW = shimR = 0;
+    shimLP[0] = shimLP[1] = 0.0f;
+
     reverb.setSampleRate (sampleRate);
     reverb.reset();
 
-    satSm.reset (sampleRate, 0.03);  satSm.setCurrentAndTargetValue (*apvts.getRawParameterValue ("sat"));
+    satSm.reset (sampleRate, 0.03);  satSm.setCurrentAndTargetValue (*apvts.getRawParameterValue ("ember"));
     mixSm.reset (sampleRate, 0.03);  mixSm.setCurrentAndTargetValue (*apvts.getRawParameterValue ("mix"));
+    dlyTimeSm.reset (sampleRate, 0.25);  dlyTimeSm.setCurrentAndTargetValue ((float) (sampleRate * 0.375));
 
     wetBuf.setSize (2, samplesPerBlock);
     dryBuf.setSize (2, samplesPerBlock);
@@ -153,7 +157,7 @@ void BotanicaAudioProcessor::rebuildKeyTable (int root, int scaleIdx)
     for (int k = 0; k < numBins; ++k)
     {
         const float f = (float) k * (float) sr / (float) fftSize;
-        if (f < 90.0f) { keyClose[(size_t) k] = 0.2f; continue; }   // bins too wide to tell notes apart: leave level alone
+        if (f < 90.0f) { keyClose[(size_t) k] = 0.2f; continue; }   // bins too wide to tell notes apart
 
         const float midi = 69.0f + 12.0f * std::log2 (f / 440.0f);
         float pc = std::fmod (midi - (float) root, 12.0f);
@@ -182,90 +186,12 @@ float BotanicaAudioProcessor::snapShift (float semis) const
 }
 
 //==============================================================================
-// One STFT frame: phase-vocoder pitch shift, then key emphasis ("Color"), then back to time domain.
-void BotanicaAudioProcessor::processFrame (int ch)
-{
-    auto& sc = spec[(size_t) ch];
-    const float twoPi = juce::MathConstants<float>::twoPi;
-
-    for (int i = 0; i < fftSize; ++i)
-        fftData[(size_t) i] = sc.inRing[(size_t) ((inPos + i) % fftSize)] * window[(size_t) i];
-    std::fill (fftData.begin() + fftSize, fftData.end(), 0.0f);
-
-    fft.performRealOnlyForwardTransform (fftData.data());
-
-    const float freqPerBin = (float) (sr / (double) fftSize);
-    const float expct = twoPi * (float) hop / (float) fftSize;
-    const float osamp = (float) (fftSize / hop);
-
-    // analysis: true frequency of every bin
-    for (int k = 0; k < numBins; ++k)
-    {
-        const float re = fftData[(size_t) (2 * k)], im = fftData[(size_t) (2 * k + 1)];
-        const float phase = std::atan2 (im, re);
-
-        float delta = phase - sc.lastPhase[(size_t) k];
-        sc.lastPhase[(size_t) k] = phase;
-        delta -= (float) k * expct;
-        delta -= twoPi * std::round (delta / twoPi);
-
-        anaMagn[(size_t) k] = std::sqrt (re * re + im * im);
-        anaFreq[(size_t) k] = ((float) k + osamp * delta / twoPi) * freqPerBin;
-    }
-
-    // spectral pitch shift: move bins
-    synMagn.fill (0.0f);
-    synFreq.fill (0.0f);
-    for (int k = 0; k < numBins; ++k)
-    {
-        const int idx = (int) ((float) k * curRatio + 0.5f);
-        if (idx >= 0 && idx < numBins)
-        {
-            synMagn[(size_t) idx] += anaMagn[(size_t) k];
-            synFreq[(size_t) idx] = anaFreq[(size_t) k] * curRatio;
-        }
-    }
-
-    // Color: boost bins that sit on notes of the chosen key, tuck the ones in between
-    if (curColor > 0.001f)
-    {
-        const float lo = 0.25f, hi = 4.0f;
-        for (int k = 0; k < numBins; ++k)
-        {
-            const float target = lo + (hi - lo) * keyClose[(size_t) k];
-            synMagn[(size_t) k] *= 1.0f + curColor * (target - 1.0f);
-        }
-    }
-
-    // synthesis
-    for (int k = 0; k < numBins; ++k)
-    {
-        float tmp = synFreq[(size_t) k] / freqPerBin - (float) k;
-        tmp = twoPi * tmp / osamp + (float) k * expct;
-        sc.sumPhase[(size_t) k] = std::remainder (sc.sumPhase[(size_t) k] + tmp, twoPi);
-
-        const float ph = sc.sumPhase[(size_t) k];
-        fftData[(size_t) (2 * k)]     = synMagn[(size_t) k] * std::cos (ph);
-        fftData[(size_t) (2 * k + 1)] = synMagn[(size_t) k] * std::sin (ph);
-    }
-    fftData[1] = 0.0f;
-    fftData[(size_t) (2 * (numBins - 1) + 1)] = 0.0f;
-
-    fft.performRealOnlyInverseTransform (fftData.data());
-
-    const float outScale = ifftScale / 1.5f;   // Hann^2 overlapped 4x sums to 1.5
-    for (int i = 0; i < fftSize; ++i)
-        sc.outAccum[(size_t) ((outPos + i) % fftSize)] += fftData[(size_t) i] * window[(size_t) i] * outScale;
-}
-
-//==============================================================================
 void BotanicaAudioProcessor::spawnGrain (int baseLen, float scatter, float pitchSpread, float glitch)
 {
     Grain* gr = nullptr;
     for (auto& g : grains) if (! g.active) { gr = &g; break; }
     if (gr == nullptr) return;
 
-    // glitch: sometimes the grain is much shorter or longer
     float lenMul = 1.0f;
     if (rng.nextFloat() < glitch * 0.5f)
     {
@@ -274,7 +200,6 @@ void BotanicaAudioProcessor::spawnGrain (int baseLen, float scatter, float pitch
     }
     int len = juce::jlimit (64, (int) (sr * 0.8), (int) ((float) baseLen * lenMul));
 
-    // pitch: random notes of the SAME key the spectral side uses
     float ratio = 1.0f;
     if (pitchSpread > 0.01f && ! allowed.empty())
     {
@@ -296,10 +221,10 @@ void BotanicaAudioProcessor::spawnGrain (int baseLen, float scatter, float pitch
         return p;
     };
 
-    double startOld;   // oldest point of the audio this grain plays
+    double startOld;
     if (stutter)
     {
-        startOld = lastStart;                       // repeat the previous grain's audio
+        startOld = lastStart;
         len = juce::jmin (len, lastLen, (int) (sr * 0.08));
     }
     else
@@ -330,7 +255,7 @@ void BotanicaAudioProcessor::processBlock (juce::AudioBuffer<float>& buffer, juc
     juce::ScopedNoDenormals noDenormals;
 
     const int n = buffer.getNumSamples();
-    if (buffer.getNumChannels() < 2) return;
+    if (buffer.getNumChannels() < 2 || n <= 0) return;
 
     if (wetBuf.getNumSamples() < n)
     {
@@ -340,28 +265,47 @@ void BotanicaAudioProcessor::processBlock (juce::AudioBuffer<float>& buffer, juc
     auto P = [this] (const char* id) { return apvts.getRawParameterValue (id)->load(); };
 
     const int   root = (int) P ("root"), scaleIdx = (int) P ("scale");
-    const float color = P ("color"), shift = P ("shift"), crush = P ("crush"), rain = P ("rain");
+    const float ember = P ("ember"), shimmer = P ("shimmer"), wander = P ("wander");
+    const float mist = P ("mist"), cascade = P ("cascade"), haze = P ("haze"), dust = P ("dust");
     const float gmix = P ("gmix"), gdens = P ("gdens"), gsize = P ("gsize");
     const float gscat = P ("gscat"), gpitch = P ("gpitch"), gglitch = P ("gglitch");
     const bool  snap = P ("snap") > 0.5f;
 
-    satSm.setTargetValue (P ("sat"));
+    satSm.setTargetValue (ember);
     mixSm.setTargetValue (P ("mix"));
 
     if (root != cachedRoot || scaleIdx != cachedScale) rebuildKeyTable (root, scaleIdx);
 
-    curColor = color;
-    curRatio = std::pow (2.0f, (snap ? snapShift (shift) : shift) / 12.0f);
+    const float twoPi = juce::MathConstants<float>::twoPi;
+    const float fs = (float) sr;
 
-    // granular settings for this block
-    const float rate     = 2.0f + gdens * gdens * 70.0f;                     // grains per second
-    const float sizeSec  = 0.02f * std::pow (20.0f, gsize);                  // 20 ms .. 400 ms
-    const int   baseLen  = (int) (sizeSec * (float) sr);
-    const float gGain    = 1.1f / std::sqrt (juce::jmax (1.0f, rate * sizeSec));
+    const float ratio = std::pow (2.0f, (snap ? snapShift (wander) : wander) / 12.0f);
+    const float mainColor = shimmer * 0.5f;
 
-    // bit crusher settings
-    const float steps  = std::pow (2.0f, 15.0f - crush * 11.0f);             // 16 bits down to 5
-    const float factor = 1.0f + crush * 14.0f;                               // sample-rate reduction
+    // granular
+    const float rate    = 2.0f + gdens * gdens * 70.0f;
+    const float sizeSec = 0.02f * std::pow (20.0f, gsize);
+    const int   baseLen = (int) (sizeSec * fs);
+    const float gGain   = 1.1f / std::sqrt (juce::jmax (1.0f, rate * sizeSec));
+
+    // crush
+    const float steps  = std::pow (2.0f, 15.0f - dust * 11.0f);
+    const float factor = 1.0f + dust * 14.0f;
+
+    // cascade: dotted-eighth echo locked to the host tempo
+    double bpm = 100.0;
+    if (auto* ph = getPlayHead())
+        if (auto pos = ph->getPosition())
+            if (auto b = pos->getBpm())
+                bpm = *b;
+    bpm = juce::jlimit (40.0, 240.0, bpm);
+    dlyTimeSm.setTargetValue ((float) juce::jlimit (0.05 * sr, 1.9 * sr, sr * 60.0 / bpm * 0.75));
+    const float cMix = cascade * 0.7f, fbAmt = 0.25f + cascade * 0.5f;
+    const float lpA  = 1.0f - std::exp (-twoPi * 3500.0f / fs);
+
+    // haze
+    const float hazeFc = juce::jmin (20000.0f * std::pow (0.12f, haze), 0.45f * fs);
+    const float hazeA  = 1.0f - std::exp (-twoPi * hazeFc / fs);
 
     uiLevel.store (buffer.getMagnitude (0, n));
 
@@ -377,27 +321,14 @@ void BotanicaAudioProcessor::processBlock (juce::AudioBuffer<float>& buffer, juc
 
         for (int ch = 0; ch < 2; ++ch)
         {
-            auto& sc = spec[(size_t) ch];
             auto& dr = dryRing[(size_t) ch];
-            dry[ch][s] = dr[(size_t) dryPos];          // dry path delayed to line up with the spectral latency
+            dry[ch][s] = dr[(size_t) dryPos];                 // dry path delayed to match the spectral latency
             dr[(size_t) dryPos] = in[ch];
-
-            sc.inRing[(size_t) inPos] = in[ch];
-            sp[ch] = sc.outAccum[(size_t) outPos];
-            sc.outAccum[(size_t) outPos] = 0.0f;
+            sp[ch] = specMain[(size_t) ch].process (in[ch], ratio, mainColor, keyClose.data());
         }
-        inPos  = (inPos + 1) % fftSize;
-        outPos = (outPos + 1) % fftSize;
         dryPos = (dryPos + 1) % fftSize;
 
-        if (++hopCounter >= hop)
-        {
-            hopCounter = 0;
-            processFrame (0);
-            processFrame (1);
-        }
-
-        // granular: records the spectral output, so grains inherit the Color + Shift sound
+        // granular: records the spectral output, so grains inherit Wander and Shimmer
         grainBuf[0][(size_t) gWrite] = sp[0];
         grainBuf[1][(size_t) gWrite] = sp[1];
 
@@ -408,14 +339,14 @@ void BotanicaAudioProcessor::processBlock (juce::AudioBuffer<float>& buffer, juc
             if (spawnCountdown <= 0.0f)
             {
                 spawnGrain (baseLen, gscat, gpitch, gglitch);
-                spawnCountdown = ((float) sr / rate) * (0.5f + rng.nextFloat());
+                spawnCountdown = (fs / rate) * (0.5f + rng.nextFloat());
             }
 
             for (auto& gr : grains)
             {
                 if (! gr.active) continue;
 
-                const float w = 0.5f - 0.5f * std::cos (juce::MathConstants<float>::twoPi * (float) gr.age / (float) gr.len);
+                const float w = 0.5f - 0.5f * std::cos (twoPi * (float) gr.age / (float) gr.len);
                 const int i0 = (int) gr.pos;
                 const int i1 = (i0 + 1 >= grainLen) ? 0 : i0 + 1;
                 const float fr = (float) (gr.pos - (double) i0);
@@ -434,39 +365,91 @@ void BotanicaAudioProcessor::processBlock (juce::AudioBuffer<float>& buffer, juc
         gWrite = (gWrite + 1) % grainLen;
 
         const float satV = satSm.getNextValue();
+        float v[2];
 
         for (int ch = 0; ch < 2; ++ch)
         {
-            float v = sp[ch] * (1.0f - gmix * 0.5f) + g2[ch] * gmix * gGain;
+            v[ch] = sp[ch] * (1.0f - gmix * 0.5f) + g2[ch] * gmix * gGain;
 
-            if (satV > 0.001f)                                   // saturate: warms everything before the crusher
+            if (satV > 0.001f)                                // Ember
             {
                 const float d = 1.0f + satV * 12.0f;
-                v = std::tanh (v * d) / std::tanh (d) / (1.0f + satV * 1.5f);
+                v[ch] = std::tanh (v[ch] * d) / std::tanh (d) / (1.0f + satV * 1.5f);
             }
 
-            if (crush > 0.001f)                                  // crush: stacks on top of everything above
+            if (dust > 0.001f)                                // Dust
             {
                 crushCtr[ch] += 1.0f;
                 if (crushCtr[ch] >= factor)
                 {
                     crushCtr[ch] -= factor;
-                    crushHold[ch] = std::round (v * steps) / steps;
+                    crushHold[ch] = std::round (v[ch] * steps) / steps;
                 }
-                v = crushHold[ch];
+                v[ch] = crushHold[ch];
             }
-
-            wet[ch][s] = v;
         }
+
+        // Cascade
+        {
+            const float dt = dlyTimeSm.getNextValue();
+            float rp = (float) dlyWrite - dt;
+            if (rp < 0.0f) rp += (float) dlyLen;
+            const int i0 = (int) rp % dlyLen;
+            const int i1 = (i0 + 1) % dlyLen;
+            const float fr = rp - std::floor (rp);
+            const float dL = dlyBuf[0][(size_t) i0] * (1.0f - fr) + dlyBuf[0][(size_t) i1] * fr;
+            const float dR = dlyBuf[1][(size_t) i0] * (1.0f - fr) + dlyBuf[1][(size_t) i1] * fr;
+
+            dlyLP[0] += lpA * (dR - dlyLP[0]);                // ping-pong: each side feeds the other
+            dlyLP[1] += lpA * (dL - dlyLP[1]);
+            dlyBuf[0][(size_t) dlyWrite] = std::tanh (v[0] + dlyLP[0] * fbAmt);
+            dlyBuf[1][(size_t) dlyWrite] = std::tanh (v[1] + dlyLP[1] * fbAmt);
+            dlyWrite = (dlyWrite + 1) % dlyLen;
+
+            v[0] += dL * cMix;
+            v[1] += dR * cMix;
+        }
+
+        // Haze: darker, wider, a little quieter = further away
+        if (haze > 0.001f)
+        {
+            for (int ch = 0; ch < 2; ++ch)
+            {
+                hazeLP1[ch] += hazeA * (v[ch] - hazeLP1[ch]);
+                hazeLP2[ch] += hazeA * (hazeLP1[ch] - hazeLP2[ch]);
+                v[ch] = hazeLP2[ch];
+            }
+            const float m = (v[0] + v[1]) * 0.5f;
+            const float sd = (v[0] - v[1]) * 0.5f * (1.0f + haze * 0.8f);
+            const float trim = 1.0f - 0.25f * haze;
+            v[0] = (m + sd) * trim;
+            v[1] = (m - sd) * trim;
+        }
+
+        wet[0][s] = v[0];
+        wet[1][s] = v[1];
     }
 
-    // rain: a reverb on top of the wet signal
-    for (int ch = 0; ch < 2; ++ch)
-        rvbBuf.copyFrom (ch, 0, wetBuf, ch, 0, n);
+    // Mist + Shimmer: reverb, with an octave-up, in-key copy of its own tail fed back into it
+    const float rvbSend  = juce::jmax (mist, shimmer * 0.5f, haze * 0.35f);
+    const float shimGain = shimmer * 0.45f;
+
+    for (int s = 0; s < n; ++s)
+    {
+        float f0 = 0.0f, f1 = 0.0f;
+        if (shimR != shimW)
+        {
+            f0 = shimRing[0][(size_t) shimR];
+            f1 = shimRing[1][(size_t) shimR];
+            shimR = (shimR + 1) % shimLen;
+        }
+        rvbBuf.getWritePointer (0)[s] = wet[0][s] + f0 * shimGain;
+        rvbBuf.getWritePointer (1)[s] = wet[1][s] + f1 * shimGain;
+    }
 
     juce::Reverb::Parameters rp;
-    rp.roomSize = 0.5f + rain * 0.45f;
-    rp.damping = 0.35f;
+    rp.roomSize = 0.5f + juce::jmax (mist, shimmer * 0.6f) * 0.45f;
+    rp.damping = 0.35f + haze * 0.3f;
     rp.wetLevel = 1.0f;
     rp.dryLevel = 0.0f;
     rp.width = 1.0f;
@@ -474,13 +457,29 @@ void BotanicaAudioProcessor::processBlock (juce::AudioBuffer<float>& buffer, juc
     reverb.setParameters (rp);
     reverb.processStereo (rvbBuf.getWritePointer (0), rvbBuf.getWritePointer (1), n);
 
+    const float lpS = 1.0f - std::exp (-twoPi * 7000.0f / fs);
+    for (int s = 0; s < n; ++s)
+    {
+        for (int ch = 0; ch < 2; ++ch)
+        {
+            float shifted = 0.0f;
+            if (shimmer > 0.001f)
+            {
+                shimLP[ch] += lpS * (rvbBuf.getReadPointer (ch)[s] - shimLP[ch]);
+                shifted = std::tanh (specShim[(size_t) ch].process (std::tanh (shimLP[ch]), 2.0f, 0.8f, keyClose.data()));
+            }
+            shimRing[(size_t) ch][(size_t) shimW] = shifted;
+        }
+        shimW = (shimW + 1) % shimLen;
+    }
+
     const float* rv[2] = { rvbBuf.getReadPointer (0), rvbBuf.getReadPointer (1) };
     float* out[2] = { inL, inR };
     for (int s = 0; s < n; ++s)
     {
         const float m = mixSm.getNextValue();
         for (int ch = 0; ch < 2; ++ch)
-            out[ch][s] = dry[ch][s] * (1.0f - m) + (wet[ch][s] + rv[ch][s] * rain * 0.9f) * m;
+            out[ch][s] = dry[ch][s] * (1.0f - m) + (wet[ch][s] + rv[ch][s] * rvbSend * 0.9f) * m;
     }
 }
 
@@ -503,12 +502,12 @@ void BotanicaAudioProcessor::setCurrentProgram (int i)
     if (! juce::isPositiveAndBelow (i, numPresets)) return;
     currentProgram = i;
     const auto& p = presets[i];
-    setParam ("root", (float) p.root);   setParam ("scale", (float) p.scale);
-    setParam ("color", p.color);         setParam ("shift", p.shift);   setParam ("snap", (float) p.snap);
-    setParam ("gmix", p.gmix);           setParam ("gdens", p.gdens);   setParam ("gsize", p.gsize);
-    setParam ("gscat", p.gscat);         setParam ("gpitch", p.gpitch); setParam ("gglitch", p.gglitch);
-    setParam ("sat", p.sat);             setParam ("crush", p.crush);   setParam ("rain", p.rain);
-    setParam ("mix", p.mix);
+    setParam ("root", (float) p.root);  setParam ("scale", (float) p.scale);  setParam ("snap", (float) p.snap);
+    setParam ("ember", p.ember);        setParam ("shimmer", p.shimmer);      setParam ("wander", p.wander);
+    setParam ("mist", p.mist);          setParam ("cascade", p.cascade);      setParam ("haze", p.haze);
+    setParam ("mix", p.mix);            setParam ("dust", p.dust);
+    setParam ("gmix", p.gmix);          setParam ("gdens", p.gdens);          setParam ("gsize", p.gsize);
+    setParam ("gscat", p.gscat);        setParam ("gpitch", p.gpitch);        setParam ("gglitch", p.gglitch);
 }
 
 void BotanicaAudioProcessor::getStateInformation (juce::MemoryBlock& dest)

@@ -1,6 +1,7 @@
 #pragma once
 #include <juce_audio_processors/juce_audio_processors.h>
 #include <juce_dsp/juce_dsp.h>
+#include "SpectralEngine.h"
 #include <array>
 #include <atomic>
 #include <vector>
@@ -23,7 +24,7 @@ public:
     bool acceptsMidi() const override { return false; }
     bool producesMidi() const override { return false; }
     bool isMidiEffect() const override { return false; }
-    double getTailLengthSeconds() const override { return 3.0; }
+    double getTailLengthSeconds() const override { return 4.0; }
 
     int getNumPrograms() override;
     int getCurrentProgram() override { return currentProgram; }
@@ -41,23 +42,13 @@ public:
 
     juce::AudioProcessorValueTreeState apvts;
 
-    // read by the editor to drive the greenhouse animation
+    // read by the editor to drive the animation
     std::atomic<float> uiLevel { 0.0f };
     std::atomic<int>   uiGrainCount { 0 };
 
 private:
-    static constexpr int fftOrder = 11;
-    static constexpr int fftSize  = 1 << fftOrder;     // 2048
-    static constexpr int hop      = fftSize / 4;       // 75% overlap
-    static constexpr int numBins  = fftSize / 2 + 1;
-
-    struct SpecChan
-    {
-        std::array<float, fftSize> inRing {};
-        std::array<float, fftSize> outAccum {};
-        std::array<float, numBins> lastPhase {};
-        std::array<float, numBins> sumPhase {};
-    };
+    static constexpr int fftSize = SpectralEngine::fftSize;
+    static constexpr int numBins = SpectralEngine::numBins;
 
     struct Grain
     {
@@ -67,7 +58,6 @@ private:
         float  gL = 1.0f, gR = 1.0f;
     };
 
-    void processFrame (int ch);
     void rebuildKeyTable (int root, int scaleIdx);
     float snapShift (float semis) const;
     void spawnGrain (int baseLen, float scatter, float pitchSpread, float glitch);
@@ -75,20 +65,15 @@ private:
 
     double sr = 44100.0;
 
-    // spectral engine
-    juce::dsp::FFT fft { fftOrder };
-    std::array<float, fftSize> window {};
-    std::array<float, 2 * fftSize> fftData {};
-    std::array<float, numBins> anaMagn {}, anaFreq {}, synMagn {}, synFreq {}, keyClose {};
-    std::array<SpecChan, 2> spec;
-    std::array<std::vector<float>, 2> dryRing;
-    int inPos = 0, outPos = 0, dryPos = 0, hopCounter = 0;
-    float ifftScale = 1.0f;
-    float curRatio = 1.0f, curColor = 0.0f;
+    // spectral: main path (Wander) and the shimmer feedback path
+    std::array<SpectralEngine, 2> specMain, specShim;
+    std::array<float, numBins> keyClose {};
+    std::vector<int> allowed;
     int cachedRoot = -1, cachedScale = -1;
-    std::vector<int> allowed;   // semitone shifts (-12..12) that stay inside the key
+    std::array<std::vector<float>, 2> dryRing;
+    int dryPos = 0;
 
-    // granular engine
+    // granular
     std::array<std::vector<float>, 2> grainBuf;
     int grainLen = 1, gWrite = 0;
     std::array<Grain, 48> grains;
@@ -97,12 +82,25 @@ private:
     int lastLen = 1;
     juce::Random rng;
 
-    // saturate / crush / rain / mix
+    // saturate / crush
     float crushHold[2] {}, crushCtr[2] {};
-    juce::Reverb reverb;
-    juce::SmoothedValue<float> satSm, mixSm;
-    juce::AudioBuffer<float> wetBuf, dryBuf, rvbBuf;
+    juce::SmoothedValue<float> satSm, mixSm, dlyTimeSm;
 
+    // cascade (tempo-synced ping-pong echo)
+    std::array<std::vector<float>, 2> dlyBuf;
+    int dlyLen = 1, dlyWrite = 0;
+    float dlyLP[2] {};
+
+    // haze (background-izer)
+    float hazeLP1[2] {}, hazeLP2[2] {};
+
+    // reverb with shimmer feedback
+    juce::Reverb reverb;
+    std::array<std::vector<float>, 2> shimRing;
+    int shimLen = 1, shimW = 0, shimR = 0;
+    float shimLP[2] {};
+
+    juce::AudioBuffer<float> wetBuf, dryBuf, rvbBuf;
     int currentProgram = 0;
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (BotanicaAudioProcessor)

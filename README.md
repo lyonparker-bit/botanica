@@ -1,11 +1,12 @@
 # Botanica
 
-A spectral + granular plugin that lives inside an 8-bit greenhouse.
+A spectral + granular plugin that lives inside a moonlit gothic room.
 
-Signal chain: spectral pitch shift -> Color (emphasizes the bins that match your key) -> granular
-(grain pitches also snap to your key) -> Saturate -> Crush -> Rain (reverb) -> Mix.
+Signal chain: Wander (spectral pitch shift, with Shimmer's in-key glow) -> Seeds/granular (grains snap to your key)
+-> Ember (saturation) -> Dust (bit crush) -> Cascade (tempo-synced echo) -> Haze (background-izer)
+-> Mist + Shimmer (reverb with an octave-up, in-key shimmer feedback) -> Moon (dry/wet).
 
-Everything is tied to the same Key + Scale, so the effects stay in tune with each other.
+Controls live in the scene: the candle, crystal ball, moon, waterfall and valley fog are all draggable.
+The artwork is bg.jpg (embedded into the plugin at build time).
 
-Build: see the GitHub Actions workflow, or `cmake -B build && cmake --build build --config Release`.
 Spectral effects add about 46 ms of latency at 44.1 kHz (reported to your DAW).

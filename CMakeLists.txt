@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.22)
-project(Botanica VERSION 0.1.0)
+project(Botanica VERSION 0.2.0)
 
 set(CMAKE_CXX_STANDARD 17)
 
@@ -9,6 +9,9 @@ FetchContent_Declare(JUCE
     GIT_TAG 8.0.4
     GIT_SHALLOW ON)
 FetchContent_MakeAvailable(JUCE)
+
+# the artwork is embedded in the plugin
+juce_add_binary_data(BotanicaAssets SOURCES bg.jpg)
 
 juce_add_plugin(Botanica
     COMPANY_NAME "YourName"
@@ -25,7 +28,8 @@ target_sources(Botanica PRIVATE
     PluginProcessor.cpp
     PluginProcessor.h
     PluginEditor.cpp
-    PluginEditor.h)
+    PluginEditor.h
+    SpectralEngine.h)
 
 target_compile_definitions(Botanica PUBLIC
     JUCE_WEB_BROWSER=0
@@ -34,6 +38,7 @@ target_compile_definitions(Botanica PUBLIC
 
 target_link_libraries(Botanica
     PRIVATE
+        BotanicaAssets
         juce::juce_audio_utils
         juce::juce_dsp
     PUBLIC
